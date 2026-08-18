@@ -141,18 +141,55 @@ targeted being designed to be leaner) in
 [`experiments/RESULTS.md`](experiments/RESULTS.md). **5 instances × 3
 strategies is a small-sample signal, not a capability claim.**
 
-**Phase 6 — cost tracking: not started.**
-**Phase 7 — final repo structure & polish: not started.**
+**Phase 6 — cost tracking: skipped, by choice.** Cost is tracked, just
+not through shared infrastructure — every phase's script pulls tokens
+from the API's own `usage` field and multiplies by confirmed live
+pricing (see Cost below), independently, per script. Consolidating that
+into a shared module was Phase 6's job; skipped to go straight to the
+final README instead. Not claiming otherwise.
+
+**Phase 7 — repo structure & README: done.** This README, plus
+[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) (system design: the
+`Executor` abstraction, why the agent loop is manual, and — importantly —
+which reliability fixes came from real observed failures rather than
+speculative hardening, with pointers to the exact phase that found each
+one).
+
+## Context-strategy comparison (Phase 5)
+
+Same 5 instances, same model (`gpt-5.6-luna`), same agent implementation
+— only how the codebase content reaches the model differs. Full method,
+per-instance breakdown, and the two real bugs found while producing this
+table are in [`experiments/RESULTS.md`](experiments/RESULTS.md).
+
+| Strategy | What it does | Solve rate | Cost | Cost/solved instance |
+|---|---|---|---|---|
+| **naive** | Dump full contents of likely-relevant files (found via keyword-grep on the issue text), no search/read tools | 2/5 (40%) | $0.0237 | $0.0119 |
+| **targeted** | Same file-finding, but only grep-matched snippets ± 5 lines, not full files | 1/5 (20%) | $0.0284 | $0.0284 |
+| **iterative** | No pre-seeded context; explores via `search_codebase`/`read_file` before deciding what to read | **3/5 (60%)** | $0.1807 | $0.0602 |
+
+Two things worth calling out, not just the win column: **naive beat
+targeted**, the opposite of what "targeted" was designed for — its
+snippet format's per-block overhead partially offset the smaller content,
+and its lower solve rate made its cost-per-success the worst of the
+three. And **iterative's only unique win** (`django__django-14915`,
+solved by no other strategy) is the closest thing in this small sample to
+direct evidence that reading more code before committing to a fix beats
+a fixed context dump — one instance, not a trend, but it's the shape the
+experiment was built to look for.
+
+**5 instances × 3 strategies is a small-sample signal, not a capability
+claim** — see Non-negotiables below.
 
 ## Repo layout
 
 ```
-agent/        tool implementations, agent loop
+agent/        tool implementations, agent loop, context builders
 sandbox/      Docker orchestration for running instances safely
 eval/         harness: instance selection, run orchestration, scoring
 experiments/  the 3 context-strategy variants + comparison reporting
 tests/        offline, mocked-client tests for the agent loop and tools
-docs/         architecture notes
+docs/         ARCHITECTURE.md -- system design and why it's built this way
 ```
 
 ## Setup
@@ -196,6 +233,40 @@ key numbers are preserved in
 [`experiments/experiment_results.json`](experiments/experiment_results.json).
 Real cost tracking infrastructure across many runs is Phase 6's job — so
 far this has been computed ad hoc per script, not from a shared module.
+
+## Resume bullet
+
+Written only from what's actually verified above — same standard as my
+PortPulse project's README. Scope is deliberately named inline (5
+instances, not the full benchmark) rather than left implicit.
+
+- Built and evaluated an autonomous coding agent (codebase search, file
+  read, test execution, patch application in a multi-turn tool-use loop)
+  against real GitHub issues from SWE-bench Lite, using Docker-sandboxed
+  execution and the official SWE-bench evaluation harness for scoring —
+  first verifying the harness itself against 3 real instances before
+  writing any agent code.
+- Ran live evaluations achieving a 60% resolve rate on a 5-instance batch
+  across 5 different open-source repos (Django, SymPy, pytest, seaborn,
+  pylint) — explicitly scoped as a small, disclosed-sample run, not a
+  benchmark-wide or leaderboard claim.
+- Designed and ran a controlled experiment isolating context-construction
+  strategy as a single independent variable (full-file dump vs.
+  grep-targeted snippets vs. iterative tool-based exploration, same model
+  and tasks), finding that a naive full-file approach outperformed a
+  "targeted" snippet strategy on both solve rate and cost-per-success —
+  a counterintuitive result surfaced by testing the idea rather than
+  assuming it.
+- Found, root-caused, and fixed multiple reliability bugs surfaced only
+  by live runs — a patch-format mismatch between the model's trained
+  output convention and the tool's expected input, and unbounded
+  context/tool-output growth that triggered live API rate-limit failures
+  — each caught, fixed with an offline regression test, and re-verified
+  before re-running, rather than papered over in the results.
+- Built a fully offline-testable agent harness (27 tests, a mocked LLM
+  client driving real tool execution against local git fixtures) enabling
+  zero-cost iteration ahead of any live API spend, with real per-run cost
+  tracked directly from API usage fields throughout, not estimated.
 
 ## Citation
 

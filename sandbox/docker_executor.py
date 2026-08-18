@@ -17,6 +17,13 @@ from agent.executor import ExecResult
 
 CONTAINER_USER = "root"
 
+# SWE-bench containers put the instance's Python/test tooling in a conda env
+# named "testbed", not on the default PATH. Every `docker exec` starts a
+# fresh shell with no memory of a prior exec's `conda activate`, so a
+# bash -c command needs this sourced every time it runs -- matching the
+# eval_script convention verified in eval/sanity_check/RESULTS.md.
+CONDA_PRELUDE = "source /opt/miniconda3/bin/activate && conda activate testbed && "
+
 
 def _demux_stream(sock) -> bytes:
     """Parse Docker's multiplexed exec stream (8-byte frame header: 1 byte
@@ -89,6 +96,12 @@ class DockerExecutor:
     def run(self, cmd: list[str], cwd: str | None = None, input_text: str | None = None) -> ExecResult:
         if self._container is None:
             raise RuntimeError("container not started -- call start() or use as a context manager")
+
+        # Only bash -c commands (run_tests) need the conda env -- cat/grep/git
+        # (read_file/search_codebase/apply_patch) are system binaries and
+        # work fine without it.
+        if len(cmd) == 3 and cmd[0] == "bash" and cmd[1] == "-c":
+            cmd = ["bash", "-c", CONDA_PRELUDE + cmd[2]]
 
         api = self.client.api
         exec_id = api.exec_create(

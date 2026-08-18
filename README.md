@@ -31,27 +31,43 @@ Cost: $0 (no LLM calls).
 **Phase 2 — agent tool loop: done, verified 2026-08-18 — offline, $0.**
 Built the tool-calling agent: `read_file`, `search_codebase` (grep-based),
 `run_tests`, `apply_patch` ([`agent/tools.py`](agent/tools.py)), a manual
-multi-turn loop over the Anthropic Messages API
+multi-turn loop over an OpenAI-compatible chat.completions tool-calling API
 ([`agent/loop.py`](agent/loop.py)), and an `Executor` abstraction
 ([`agent/executor.py`](agent/executor.py)) so the same tool code runs
 against either a plain local directory (`LocalExecutor`, used in tests) or
 a live Docker container (`DockerExecutor`,
-[`sandbox/docker_executor.py`](sandbox/docker_executor.py), for Phase 3+).
+[`sandbox/docker_executor.py`](sandbox/docker_executor.py)).
 **Tested (10/10 passing, `pytest tests/`)**: `tests/test_tools.py` runs
 each tool against a real local git fixture repo with an actual bug
 (`tests/fixtures/sample_repo/`) — confirms `run_tests` genuinely fails
 before the fix and `apply_patch` + `run_tests` genuinely passes after.
-`tests/test_agent_loop.py` mocks only the Anthropic client (a scripted
-5-turn trace: search → read → patch → test → summarize) and asserts the
-real tool dispatch, patch application, and message threading (`tool_use_id`
-↔ `tool_result` pairing) all work correctly — mirrors the
+`tests/test_agent_loop.py` mocks only the LLM client (a scripted 5-turn
+trace: search → read → patch → test → summarize) and asserts the real
+tool dispatch, patch application, and message threading (`tool_call_id` ↔
+tool result pairing) all work correctly — mirrors the
 mocked-client-plus-real-tools pattern from my FinSight project's
 `test_agent.py`. Zero API calls, zero Docker calls, zero cost.
-**Not yet verified**: `DockerExecutor` only imports cleanly so far — it
-hasn't been run against a live container. That's Phase 3's job, along with
-picking the actual model and running one real live LLM call end-to-end.
 
-**Phase 3 — one real task end-to-end: not started.**
+**Phase 3 — one real task end-to-end: done, run 2026-08-18. Cost: $0.0266.**
+Model: `gpt-5.6-luna` (OpenAI's cost-optimized tier — switched from the
+originally-planned Anthropic model per direction to use the OpenAI key).
+`DockerExecutor` verified working against a real container first (all four
+tools, including the stdin-piped `apply_patch` path). Ran the full agent
+against `django__django-15061` end to end — real Docker container, real
+LLM calls, full trace logged. **It did not resolve the issue.** The
+agent's exploration and diagnosis were exactly correct (found `MultiWidget`
+in `django/forms/widgets.py`, correctly identified that removing its
+`id_for_label` override was the fix), but every `apply_patch` call failed:
+the model kept emitting patches in OpenAI's own `apply_patch` pseudo-diff
+format (`*** Begin Patch` / `*** Update File`) instead of the real unified
+diff the tool's `git apply` backend requires, and never self-corrected
+across 5 attempts. Full trace, exact tool-call arguments, and a proposed
+fix (accept that format directly, since it's a real OpenAI convention, not
+malformed output) in
+[`eval/phase3/RESULTS.md`](eval/phase3/RESULTS.md). Reporting this
+honestly rather than picking an easier instance to get a win — a real
+failure here is a fine and expected outcome per the project's own rules.
+
 **Phase 4 — eval harness at scale: not started.**
 **Phase 5 — context-construction experiment: not started.**
 **Phase 6 — cost tracking: not started.**
@@ -74,7 +90,7 @@ docs/         architecture notes
 python3 -m venv .venv
 source .venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env   # fill in ANTHROPIC_API_KEY
+cp .env.example .env   # fill in OPENAI_API_KEY
 ```
 
 Requires Docker. Official SWE-bench images are x86_64-only; on Apple
@@ -94,8 +110,14 @@ Silicon, pre-pull with `docker pull --platform linux/amd64 <image>` (see
 
 ## Cost
 
-$0 spent so far (Phase 1 used no LLM calls). Will be tracked here with
-real per-run numbers pulled from API usage fields starting in Phase 3.
+**Total so far: $0.0266** (Phase 1 and 2 used no LLM calls; Phase 3's
+single real run cost $0.0266 — 128,273 prompt + 755 completion tokens on
+`gpt-5.6-luna` at $0.20/1M input, $1.20/1M output, confirmed live from
+OpenAI's own docs, not estimated). Pulled directly from the API response's
+`usage` field each turn ([`agent/loop.py`](agent/loop.py)) — see
+[`eval/phase3/trace_phase3_django_django_15061.json`](eval/phase3/trace_phase3_django_django_15061.json)
+for the raw per-turn numbers. Real cost tracking across many runs is
+Phase 6's job.
 
 ## Citation
 

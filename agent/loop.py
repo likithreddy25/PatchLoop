@@ -1,12 +1,10 @@
 """PatchLoop agent: a manual multi-turn tool-calling loop over an
-Executor-backed codebase (agent/executor.py, agent/tools.py).
-
-Loop: call the model -> if it asks for tools, dispatch them and thread the
-results back -> repeat until the model responds with text and no tool calls,
-or max_turns is hit.
+Executor-backed codebase (agent/executor.py, agent/tools.py), using the
+OpenAI chat.completions tool-calling format.
 """
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 
 from . import tools
@@ -14,63 +12,75 @@ from .executor import Executor
 
 TOOL_DEFS = [
     {
-        "name": "read_file",
-        "description": (
-            "Read the full contents of a file in the repository. Use this to "
-            "inspect a file you've located via search_codebase or that the "
-            "issue references directly."
-        ),
-        "input_schema": {
-            "type": "object",
-            "properties": {
-                "path": {"type": "string", "description": "Path relative to the repo root, e.g. src/foo.py"},
+        "type": "function",
+        "function": {
+            "name": "read_file",
+            "description": (
+                "Read the full contents of a file in the repository. Use this to "
+                "inspect a file you've located via search_codebase or that the "
+                "issue references directly."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "path": {"type": "string", "description": "Path relative to the repo root, e.g. src/foo.py"},
+                },
+                "required": ["path"],
             },
-            "required": ["path"],
         },
     },
     {
-        "name": "search_codebase",
-        "description": (
-            "Search the repository for a regex pattern using grep. Use this "
-            "to locate the file(s) and line(s) relevant to the issue before "
-            "reading them in full."
-        ),
-        "input_schema": {
-            "type": "object",
-            "properties": {
-                "pattern": {"type": "string", "description": "Regex pattern to search for"},
-                "path": {"type": "string", "description": "Directory or file to restrict the search to (default: repo root)"},
+        "type": "function",
+        "function": {
+            "name": "search_codebase",
+            "description": (
+                "Search the repository for a regex pattern using grep. Use this "
+                "to locate the file(s) and line(s) relevant to the issue before "
+                "reading them in full."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "pattern": {"type": "string", "description": "Regex pattern to search for"},
+                    "path": {"type": "string", "description": "Directory or file to restrict the search to (default: repo root)"},
+                },
+                "required": ["pattern"],
             },
-            "required": ["pattern"],
         },
     },
     {
-        "name": "run_tests",
-        "description": (
-            "Run a test command inside the repository's environment and "
-            "return its output and exit code. Use this to check whether your "
-            "patch fixes the failing tests without breaking others."
-        ),
-        "input_schema": {
-            "type": "object",
-            "properties": {
-                "test_command": {"type": "string", "description": "Shell command to run, e.g. 'pytest testing/test_foo.py -q'"},
+        "type": "function",
+        "function": {
+            "name": "run_tests",
+            "description": (
+                "Run a test command inside the repository's environment and "
+                "return its output and exit code. Use this to check whether your "
+                "patch fixes the failing tests without breaking others."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "test_command": {"type": "string", "description": "Shell command to run, e.g. 'pytest testing/test_foo.py -q'"},
+                },
+                "required": ["test_command"],
             },
-            "required": ["test_command"],
         },
     },
     {
-        "name": "apply_patch",
-        "description": (
-            "Apply a unified diff (git patch format, as produced by `git "
-            "diff`) to the repository. Use this once you've identified the fix."
-        ),
-        "input_schema": {
-            "type": "object",
-            "properties": {
-                "diff": {"type": "string", "description": "A unified diff in git patch format"},
+        "type": "function",
+        "function": {
+            "name": "apply_patch",
+            "description": (
+                "Apply a unified diff (git patch format, as produced by `git "
+                "diff`) to the repository. Use this once you've identified the fix."
+            ),
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "diff": {"type": "string", "description": "A unified diff in git patch format"},
+                },
+                "required": ["diff"],
             },
-            "required": ["diff"],
         },
     },
 ]
@@ -94,10 +104,18 @@ class ToolCallTrace:
 
 
 @dataclass
+class TurnUsage:
+    prompt_tokens: int
+    completion_tokens: int
+
+
+@dataclass
 class AgentResult:
     answer: str
     trace: list[ToolCallTrace] = field(default_factory=list)
     patch_applied: bool = False
+    messages: list[dict] = field(default_factory=list)
+    usage: list[TurnUsage] = field(default_factory=list)
 
 
 class PatchLoopAgent:
@@ -105,15 +123,23 @@ class PatchLoopAgent:
         self,
         client,
         executor: Executor,
-        model: str = "claude-haiku-4-5",
+        model: str = "gpt-5.6-luna",
         max_turns: int = 20,
         workdir: str = tools.WORKDIR,
+        max_completion_tokens: int = 4096,
+        reasoning_effort: str | None = "none",
     ):
         self.client = client
         self.executor = executor
         self.model = model
         self.max_turns = max_turns
         self.workdir = workdir
+        self.max_completion_tokens = max_completion_tokens
+        # gpt-5.6-luna (and other reasoning-capable models) reject function
+        # tools on /v1/chat/completions unless reasoning_effort is "none" --
+        # confirmed against the live API, not guessed. Set to None to omit
+        # the param entirely for models that don't support/need it.
+        self.reasoning_effort = reasoning_effort
 
     def _dispatch(self, name: str, tool_input: dict) -> str:
         if name == "read_file":
@@ -127,40 +153,58 @@ class PatchLoopAgent:
         raise ValueError(f"unknown tool {name}")
 
     def run(self, problem_statement: str) -> AgentResult:
-        messages = [{"role": "user", "content": problem_statement}]
+        messages = [
+            {"role": "system", "content": SYSTEM_PROMPT},
+            {"role": "user", "content": problem_statement},
+        ]
         trace: list[ToolCallTrace] = []
+        usage: list[TurnUsage] = []
         patch_applied = False
 
         for _ in range(self.max_turns):
-            response = self.client.messages.create(
+            kwargs = dict(
                 model=self.model,
-                max_tokens=4096,
-                system=SYSTEM_PROMPT,
                 tools=TOOL_DEFS,
                 messages=messages,
+                max_completion_tokens=self.max_completion_tokens,
             )
-            messages.append({"role": "assistant", "content": response.content})
+            if self.reasoning_effort is not None:
+                kwargs["reasoning_effort"] = self.reasoning_effort
+            response = self.client.chat.completions.create(**kwargs)
+            if getattr(response, "usage", None) is not None:
+                usage.append(TurnUsage(
+                    prompt_tokens=response.usage.prompt_tokens,
+                    completion_tokens=response.usage.completion_tokens,
+                ))
+            message = response.choices[0].message
+            messages.append(message.model_dump(exclude_unset=True))
 
-            tool_use_blocks = [b for b in response.content if b.type == "tool_use"]
-            if not tool_use_blocks:
-                text = next((b.text for b in response.content if b.type == "text"), "")
-                return AgentResult(answer=text, trace=trace, patch_applied=patch_applied)
+            if not message.tool_calls:
+                return AgentResult(
+                    answer=message.content or "",
+                    trace=trace,
+                    patch_applied=patch_applied,
+                    messages=messages,
+                    usage=usage,
+                )
 
-            tool_results = []
-            for block in tool_use_blocks:
-                result = self._dispatch(block.name, block.input)
-                trace.append(ToolCallTrace(tool=block.name, input=block.input, result=result))
-                if block.name == "apply_patch" and result.startswith("Patch applied successfully"):
+            for tool_call in message.tool_calls:
+                name = tool_call.function.name
+                tool_input = json.loads(tool_call.function.arguments)
+                result = self._dispatch(name, tool_input)
+                trace.append(ToolCallTrace(tool=name, input=tool_input, result=result))
+                if name == "apply_patch" and result.startswith("Patch applied successfully"):
                     patch_applied = True
-                tool_results.append({
-                    "type": "tool_result",
-                    "tool_use_id": block.id,
+                messages.append({
+                    "role": "tool",
+                    "tool_call_id": tool_call.id,
                     "content": result,
                 })
-            messages.append({"role": "user", "content": tool_results})
 
         return AgentResult(
             answer="[max turns reached without a final answer]",
             trace=trace,
             patch_applied=patch_applied,
+            messages=messages,
+            usage=usage,
         )

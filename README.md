@@ -28,7 +28,29 @@ and the one non-obvious environment fix (Apple Silicon + x86_64-only
 Docker images) in [`eval/sanity_check/RESULTS.md`](eval/sanity_check/RESULTS.md).
 Cost: $0 (no LLM calls).
 
-**Phase 2 — agent tool loop: not started.**
+**Phase 2 — agent tool loop: done, verified 2026-08-18 — offline, $0.**
+Built the tool-calling agent: `read_file`, `search_codebase` (grep-based),
+`run_tests`, `apply_patch` ([`agent/tools.py`](agent/tools.py)), a manual
+multi-turn loop over the Anthropic Messages API
+([`agent/loop.py`](agent/loop.py)), and an `Executor` abstraction
+([`agent/executor.py`](agent/executor.py)) so the same tool code runs
+against either a plain local directory (`LocalExecutor`, used in tests) or
+a live Docker container (`DockerExecutor`,
+[`sandbox/docker_executor.py`](sandbox/docker_executor.py), for Phase 3+).
+**Tested (10/10 passing, `pytest tests/`)**: `tests/test_tools.py` runs
+each tool against a real local git fixture repo with an actual bug
+(`tests/fixtures/sample_repo/`) — confirms `run_tests` genuinely fails
+before the fix and `apply_patch` + `run_tests` genuinely passes after.
+`tests/test_agent_loop.py` mocks only the Anthropic client (a scripted
+5-turn trace: search → read → patch → test → summarize) and asserts the
+real tool dispatch, patch application, and message threading (`tool_use_id`
+↔ `tool_result` pairing) all work correctly — mirrors the
+mocked-client-plus-real-tools pattern from my FinSight project's
+`test_agent.py`. Zero API calls, zero Docker calls, zero cost.
+**Not yet verified**: `DockerExecutor` only imports cleanly so far — it
+hasn't been run against a live container. That's Phase 3's job, along with
+picking the actual model and running one real live LLM call end-to-end.
+
 **Phase 3 — one real task end-to-end: not started.**
 **Phase 4 — eval harness at scale: not started.**
 **Phase 5 — context-construction experiment: not started.**

@@ -7,3 +7,4 @@ eval/sanity_check/logs/
 eval/sanity_check/*.jsonl
 .DS_Store
 *.log
+.pytest_cache/

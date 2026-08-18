@@ -60,11 +60,12 @@ class DockerExecutor:
     image: str
     name: str
     client: docker.DockerClient | None = None
+    timeout: int = 300  # seconds; bounds every docker API call, incl. exec_start
     _container=None
 
     def __post_init__(self):
         if self.client is None:
-            self.client = docker.from_env()
+            self.client = docker.from_env(timeout=self.timeout)
 
     def start(self) -> None:
         try:

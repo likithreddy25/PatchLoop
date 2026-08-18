@@ -84,7 +84,31 @@ honestly rather than picking an easier instance or stopping at the first
 "looks better" result — a real failure here is a fine and expected
 outcome per the project's own rules.
 
-**Phase 4 — eval harness at scale: not started.**
+**Phase 4 — eval harness at scale: done, run 2026-08-18. Solve rate: 3/5
+(60%). Cost: $0.1807.**
+5 instances across 5 different repos (`pytest-dev__pytest-6116`,
+`mwaskom__seaborn-3010`, `sympy__sympy-18057`, `django__django-14915`,
+`pylint-dev__pylint-7080`), chosen for small gold patches so runs stay
+fast/cheap, scored with the same official swebench harness verified in
+Phase 1. **Resolved:** `django__django-14915`, `mwaskom__seaborn-3010`,
+`sympy__sympy-18057`. **Unresolved:** `pytest-dev__pytest-6116` (agent
+added a new `-c` shortcut that collides with pytest's existing `-c`
+option, instead of the gold patch's `--co`; its own test-verification
+call was also broken and never caught the mistake) and
+`pylint-dev__pylint-7080` (patch never applied — the multi-hunk fix here
+needed context that didn't exactly match the file, exposing a real
+limitation in `apply_patch`'s exact-substring matching for non-contiguous
+edits, not a wrong-location error). Failure categorization is **heuristic
+first, then manually verified against each failing instance's actual
+trace** — stated plainly, not implied as fully automated. A transient
+OpenAI rate limit crashed the first batch attempt after 2 instances;
+fixed with retry-with-backoff in `agent/loop.py` and incremental result
+saving in the batch runner, then re-run clean. Full per-instance
+breakdown, both failures' root causes, and what they suggest for Phase 5
+in [`eval/phase4/RESULTS.md`](eval/phase4/RESULTS.md). **3/5 on 5
+instances is a small-sample signal, not a capability claim** — see the
+non-negotiables below.
+
 **Phase 5 — context-construction experiment: not started.**
 **Phase 6 — cost tracking: not started.**
 **Phase 7 — final repo structure & polish: not started.**
@@ -126,17 +150,19 @@ Silicon, pre-pull with `docker pull --platform linux/amd64 <image>` (see
 
 ## Cost
 
-**Total so far: $0.0700** (Phase 1 and 2 used no LLM calls; Phase 3's two
-live rounds on `django__django-15061` cost $0.0266 + $0.0434 — 342,567
-prompt + 1,207 completion tokens combined — on `gpt-5.6-luna` at
+**Total so far: $0.2507** — Phase 1 and 2 used no LLM calls; Phase 3's
+two live rounds cost $0.0700; Phase 4's 5-instance batch cost $0.1807
+(882,408 prompt + 3,522 completion tokens). All on `gpt-5.6-luna` at
 $0.20/1M input, $1.20/1M output, confirmed live from OpenAI's own docs,
-not estimated). Pulled directly from the API response's `usage` field
-each turn ([`agent/loop.py`](agent/loop.py)) — see
+not estimated, pulled directly from the API response's `usage` field each
+turn ([`agent/loop.py`](agent/loop.py)). Raw per-turn numbers:
 [`eval/phase3/trace_phase3_django_django_15061.json`](eval/phase3/trace_phase3_django_django_15061.json)
-for round 2's raw per-turn numbers (round 1's trace file was overwritten
-by round 2's re-run; its key numbers are preserved in
-[`eval/phase3/RESULTS.md`](eval/phase3/RESULTS.md)). Real cost tracking
-across many runs is Phase 6's job.
+(round 2 only — round 1's trace file was overwritten by the re-run; its
+key numbers are preserved in
+[`eval/phase3/RESULTS.md`](eval/phase3/RESULTS.md)) and
+[`eval/phase4/batch_results.json`](eval/phase4/batch_results.json). Real
+cost tracking infrastructure across many runs is Phase 6's job — so far
+this has been computed ad hoc per script, not from a shared module.
 
 ## Citation
 

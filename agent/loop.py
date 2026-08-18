@@ -5,10 +5,15 @@ OpenAI chat.completions tool-calling format.
 from __future__ import annotations
 
 import json
+import time
 from dataclasses import dataclass, field
+
+from openai import APIConnectionError, InternalServerError, RateLimitError
 
 from . import tools
 from .executor import Executor
+
+RETRYABLE_ERRORS = (RateLimitError, APIConnectionError, InternalServerError)
 
 TOOL_DEFS = [
     {
@@ -141,6 +146,19 @@ class PatchLoopAgent:
         # the param entirely for models that don't support/need it.
         self.reasoning_effort = reasoning_effort
 
+    def _create_with_retry(self, kwargs: dict, max_retries: int = 5):
+        """Retry transient API failures (rate limits, connection errors,
+        5xx) with exponential backoff. Batch runs (eval/phase4/) hit real
+        rate limits in practice -- this isn't speculative hardening.
+        """
+        for attempt in range(max_retries + 1):
+            try:
+                return self.client.chat.completions.create(**kwargs)
+            except RETRYABLE_ERRORS:
+                if attempt == max_retries:
+                    raise
+                time.sleep(min(2 ** attempt, 30))
+
     def _dispatch(self, name: str, tool_input: dict) -> str:
         if name == "read_file":
             return tools.read_file(self.executor, tool_input["path"], workdir=self.workdir)
@@ -170,7 +188,7 @@ class PatchLoopAgent:
             )
             if self.reasoning_effort is not None:
                 kwargs["reasoning_effort"] = self.reasoning_effort
-            response = self.client.chat.completions.create(**kwargs)
+            response = self._create_with_retry(kwargs)
             if getattr(response, "usage", None) is not None:
                 usage.append(TurnUsage(
                     prompt_tokens=response.usage.prompt_tokens,

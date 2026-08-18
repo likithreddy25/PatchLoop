@@ -1,0 +1,49 @@
+{
+    "total_instances": 5,
+    "submitted_instances": 5,
+    "completed_instances": 3,
+    "resolved_instances": 1,
+    "unresolved_instances": 2,
+    "infra_failure_instances": 0,
+    "ambiguous_failure_instances": 0,
+    "empty_patch_instances": 2,
+    "error_instances": 0,
+    "completed_ids": [
+        "django__django-14915",
+        "mwaskom__seaborn-3010",
+        "pylint-dev__pylint-7080"
+    ],
+    "incomplete_ids": [],
+    "empty_patch_ids": [
+        "pytest-dev__pytest-6116",
+        "sympy__sympy-18057"
+    ],
+    "submitted_ids": [
+        "django__django-14915",
+        "mwaskom__seaborn-3010",
+        "pylint-dev__pylint-7080",
+        "pytest-dev__pytest-6116",
+        "sympy__sympy-18057"
+    ],
+    "resolved_ids": [
+        "mwaskom__seaborn-3010"
+    ],
+    "unresolved_ids": [
+        "django__django-14915",
+        "pylint-dev__pylint-7080"
+    ],
+    "infra_failure_ids": [],
+    "ambiguous_failure_ids": [],
+    "failure_reasons": {},
+    "error_ids": [],
+    "schema_version": 2,
+    "unstopped_instances": 0,
+    "unstopped_containers": [],
+    "unremoved_images": [
+        "swebench/sweb.eval.x86_64.django_1776_django-14915:latest",
+        "swebench/sweb.eval.x86_64.mwaskom_1776_seaborn-3010:latest",
+        "swebench/sweb.eval.x86_64.pylint-dev_1776_pylint-7080:latest",
+        "swebench/sweb.eval.x86_64.pytest-dev_1776_pytest-6116:latest",
+        "swebench/sweb.eval.x86_64.sympy_1776_sympy-18057:latest"
+    ]
+}

@@ -169,3 +169,79 @@ def test_agent_stops_at_max_turns(repo):
     assert result.answer == "[max turns reached without a final answer]"
     assert len(result.trace) == 3
     assert fake_client.chat.completions.create.call_count == 3
+
+
+def test_enabled_tools_restricts_tool_defs_sent_to_api(repo):
+    turn = _response(_FakeMessage(content="done"))
+    fake_client = MagicMock()
+    fake_client.chat.completions.create.side_effect = [turn]
+
+    agent = PatchLoopAgent(
+        client=fake_client, executor=repo, workdir=".",
+        enabled_tools={"apply_patch", "run_tests"},
+    )
+    agent.run("issue")
+
+    sent_tools = fake_client.chat.completions.create.call_args.kwargs["tools"]
+    sent_names = {t["function"]["name"] for t in sent_tools}
+    assert sent_names == {"apply_patch", "run_tests"}
+
+
+def test_disabled_tool_call_returns_error_without_crashing(repo):
+    # Model hallucinates a call to a tool that isn't in enabled_tools --
+    # the loop should report the error back, not raise.
+    turn1 = _response(_FakeMessage(tool_calls=[
+        _tool_call("call_1", "search_codebase", {"pattern": "def"}),
+    ]))
+    turn2 = _response(_FakeMessage(content="gave up"))
+    fake_client = MagicMock()
+    fake_client.chat.completions.create.side_effect = [turn1, turn2]
+
+    agent = PatchLoopAgent(
+        client=fake_client, executor=repo, workdir=".",
+        enabled_tools={"apply_patch", "run_tests"},
+    )
+    result = agent.run("issue")
+
+    assert len(result.trace) == 1
+    assert "not available" in result.trace[0].result
+    assert result.answer == "gave up"
+
+
+def test_malformed_tool_call_json_does_not_crash_the_loop(repo):
+    # Reproduces a real Phase 5 failure: the model emitted a tool call
+    # whose arguments weren't valid JSON, which crashed the whole run
+    # with an unhandled JSONDecodeError. Should now be fed back as a
+    # tool error instead.
+    bad_call = _FakeToolCall("call_1", _FakeFunction("search_codebase", '{"pattern": "def add"'))  # missing closing brace
+    turn1 = _response(_FakeMessage(tool_calls=[bad_call]))
+    turn2 = _response(_FakeMessage(content="retrying with valid JSON next time"))
+    fake_client = MagicMock()
+    fake_client.chat.completions.create.side_effect = [turn1, turn2]
+
+    agent = PatchLoopAgent(client=fake_client, executor=repo, workdir=".", max_turns=5)
+    result = agent.run("issue")
+
+    assert result.answer == "retrying with valid JSON next time"
+    assert len(result.trace) == 1
+    assert "malformed JSON" in result.trace[0].result
+    # messages is the same list object threaded through the whole loop, so
+    # by inspection time it also holds turn2's final assistant append --
+    # the tool-error message is the one before that.
+    messages = fake_client.chat.completions.create.call_args.kwargs["messages"]
+    assert messages[-2]["role"] == "tool"
+    assert "not valid JSON" in messages[-2]["content"]
+
+
+def test_extra_context_is_prepended_to_first_user_message(repo):
+    turn = _response(_FakeMessage(content="done"))
+    fake_client = MagicMock()
+    fake_client.chat.completions.create.side_effect = [turn]
+
+    agent = PatchLoopAgent(client=fake_client, executor=repo, workdir=".")
+    agent.run("fix the bug", extra_context="=== calc.py ===\ndef add(a, b): ...")
+
+    messages = fake_client.chat.completions.create.call_args.kwargs["messages"]
+    assert messages[1]["role"] == "user"
+    assert "=== calc.py ===" in messages[1]["content"]
+    assert "fix the bug" in messages[1]["content"]

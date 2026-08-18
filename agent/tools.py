@@ -30,9 +30,24 @@ def search_codebase(executor: Executor, pattern: str, path: str = ".", workdir: 
     return "\n".join(truncated) + suffix
 
 
-def run_tests(executor: Executor, test_command: str, workdir: str = WORKDIR) -> str:
+def run_tests(executor: Executor, test_command: str, workdir: str = WORKDIR, max_output_chars: int = 8000) -> str:
+    """Run a test command and return its output, capped in size.
+
+    No cap here caused a real failure in Phase 5: without search/read
+    tools to find a specific test file, the model ran an unscoped command
+    (e.g. plain `pytest`) against a large test suite, producing hundreds
+    of KB of output that stayed in the conversation on every later turn
+    and blew a 200K-TPM rate limit on its own. Biased toward the tail --
+    not the head -- because pytest/unittest's pass/fail summary and
+    tracebacks are printed at the end; a head-only cap would show test
+    collection noise and cut off the one thing that answers "did it pass".
+    """
     result = executor.run(["bash", "-c", test_command], cwd=workdir)
-    return f"[exit code {result.exit_code}]\n{result.output}"
+    output = result.output
+    if len(output) > max_output_chars:
+        omitted = len(output) - max_output_chars
+        output = f"... ({omitted} chars omitted) ...\n" + output[-max_output_chars:]
+    return f"[exit code {result.exit_code}]\n{output}"
 
 
 def apply_patch(executor: Executor, diff: str, workdir: str = WORKDIR) -> str:

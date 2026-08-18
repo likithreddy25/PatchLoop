@@ -109,7 +109,38 @@ in [`eval/phase4/RESULTS.md`](eval/phase4/RESULTS.md). **3/5 on 5
 instances is a small-sample signal, not a capability claim** — see the
 non-negotiables below.
 
-**Phase 5 — context-construction experiment: not started.**
+**Phase 5 — context-construction experiment: done, run 2026-08-18. Cost:
+$0.0521.** Re-ran the same 5 Phase 4 instances under two new context
+strategies — **naive** (dump full contents of likely-relevant files,
+found via keyword-grep on the problem statement; no search/read tools)
+and **targeted** (same file-finding, but only grep-matched snippets ± 5
+lines, not full files) — and compared against **iterative** (Phase 4's
+unmodified agent, reused rather than re-run since it's the exact same
+setup). **Solve rate: naive 2/5 (40%), targeted 1/5 (20%), iterative 3/5
+(60%).** Two real bugs surfaced and were fixed offline before this
+comparison was valid: `build_targeted_context` had no size cap (one
+instance's context reached 217K chars — bigger than naive's, which should
+be structurally impossible for a "snippets only" strategy — and another
+hit a live OpenAI 429 at 257K requested tokens), and `run_tests` had no
+output cap at all (a third instance hit a *separate* live 429 at 385K
+tokens because, without file-discovery tools, the model ran an unscoped
+test command against a full test suite). Both fixed with tests
+([`tests/test_context_builder.py`](tests/test_context_builder.py),
+[`tests/test_tools.py`](tests/test_tools.py)), 27/27 offline passing.
+The clean result: `pytest-dev__pytest-6116` fails under all three
+strategies but for different reasons (naive/targeted gave up immediately
+because the issue text has no real code identifiers to grep for and
+keyword extraction pulled generic English words instead; iterative found
+the right file via 5 exploratory searches but chose the wrong specific
+fix). `django__django-14915` is the one instance only iterative solved —
+the closest thing in this sample to direct evidence that reading more
+code before committing to a fix beats a fixed context dump. Full
+per-instance breakdown, both bugs' root causes, and the cost-per-solve
+comparison (naive is actually cheapest per success, not targeted, despite
+targeted being designed to be leaner) in
+[`experiments/RESULTS.md`](experiments/RESULTS.md). **5 instances × 3
+strategies is a small-sample signal, not a capability claim.**
+
 **Phase 6 — cost tracking: not started.**
 **Phase 7 — final repo structure & polish: not started.**
 
@@ -150,19 +181,21 @@ Silicon, pre-pull with `docker pull --platform linux/amd64 <image>` (see
 
 ## Cost
 
-**Total so far: $0.2507** — Phase 1 and 2 used no LLM calls; Phase 3's
-two live rounds cost $0.0700; Phase 4's 5-instance batch cost $0.1807
-(882,408 prompt + 3,522 completion tokens). All on `gpt-5.6-luna` at
-$0.20/1M input, $1.20/1M output, confirmed live from OpenAI's own docs,
-not estimated, pulled directly from the API response's `usage` field each
-turn ([`agent/loop.py`](agent/loop.py)). Raw per-turn numbers:
+**Total so far: $0.3028** — Phase 1 and 2 used no LLM calls; Phase 3's
+two live rounds cost $0.0700; Phase 4's 5-instance batch cost $0.1807;
+Phase 5's two new context-strategy runs (5 instances each) cost
+$0.0237 + $0.0284 = $0.0521. All on `gpt-5.6-luna` at $0.20/1M input,
+$1.20/1M output, confirmed live from OpenAI's own docs, not estimated,
+pulled directly from the API response's `usage` field each turn
+([`agent/loop.py`](agent/loop.py)). Raw per-turn numbers:
 [`eval/phase3/trace_phase3_django_django_15061.json`](eval/phase3/trace_phase3_django_django_15061.json)
 (round 2 only — round 1's trace file was overwritten by the re-run; its
 key numbers are preserved in
-[`eval/phase3/RESULTS.md`](eval/phase3/RESULTS.md)) and
-[`eval/phase4/batch_results.json`](eval/phase4/batch_results.json). Real
-cost tracking infrastructure across many runs is Phase 6's job — so far
-this has been computed ad hoc per script, not from a shared module.
+[`eval/phase3/RESULTS.md`](eval/phase3/RESULTS.md)),
+[`eval/phase4/batch_results.json`](eval/phase4/batch_results.json), and
+[`experiments/experiment_results.json`](experiments/experiment_results.json).
+Real cost tracking infrastructure across many runs is Phase 6's job — so
+far this has been computed ad hoc per script, not from a shared module.
 
 ## Citation
 

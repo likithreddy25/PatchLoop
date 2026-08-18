@@ -58,6 +58,20 @@ def test_run_tests_fails_on_buggy_code(repo):
     assert "test_add" in result
 
 
+def test_run_tests_caps_huge_output_favoring_the_tail(repo):
+    # Reproduces the real Phase 5 failure: an unscoped/verbose test command
+    # can produce huge output that, left uncapped, balloons every later
+    # turn's prompt (one instance hit a live 385K-token rate-limit error).
+    # HEAD_ONLY_MARKER appears once, far from the end (padded by unrelated
+    # filler), so a tail-biased cap must drop it while keeping the result.
+    cmd = "python -c \"print('HEAD_ONLY_MARKER'); print('.' * 5000); print('TAIL_MARKER_RESULT')\""
+    result = tools.run_tests(repo, cmd, workdir=".", max_output_chars=200)
+    assert len(result) < 400  # capped, not the ~5KB of uncapped output
+    assert "chars omitted" in result
+    assert "TAIL_MARKER_RESULT" in result  # tail (the actual result) survives
+    assert "HEAD_ONLY_MARKER" not in result  # head noise is what gets dropped
+
+
 def test_apply_patch_fixes_bug_and_tests_pass(repo):
     diff = """diff --git a/calc.py b/calc.py
 index 0000000..1111111 100644

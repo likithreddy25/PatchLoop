@@ -100,6 +100,19 @@ SYSTEM_PROMPT = (
     "further tool calls."
 )
 
+# Used by the naive/targeted context strategies (experiments/), which seed
+# the codebase content up front instead of giving the agent search/read
+# tools -- see agent/context_builder.py.
+SYSTEM_PROMPT_NO_EXPLORATION = (
+    "You are a coding agent fixing a real GitHub issue in a Python repository. "
+    "Relevant code from the repository has already been included below the "
+    "issue description -- you do not have tools to search or read other files, "
+    "so work from what's given. Once you've identified the fix, use apply_patch "
+    "with a unified diff. Use run_tests to verify your fix against the failing "
+    "tests, and iterate if they still fail. When you are confident the issue is "
+    "resolved, reply with a final summary and no further tool calls."
+)
+
 
 @dataclass
 class ToolCallTrace:
@@ -133,6 +146,8 @@ class PatchLoopAgent:
         workdir: str = tools.WORKDIR,
         max_completion_tokens: int = 4096,
         reasoning_effort: str | None = "none",
+        enabled_tools: set[str] | None = None,
+        system_prompt: str = SYSTEM_PROMPT,
     ):
         self.client = client
         self.executor = executor
@@ -145,6 +160,16 @@ class PatchLoopAgent:
         # confirmed against the live API, not guessed. Set to None to omit
         # the param entirely for models that don't support/need it.
         self.reasoning_effort = reasoning_effort
+        # None = all four tools (the default, "iterative" strategy). A
+        # narrower set is how the naive/targeted context strategies in
+        # experiments/ force the agent to work from pre-seeded context
+        # instead of exploring -- see agent/context_builder.py.
+        self.enabled_tools = enabled_tools
+        self.system_prompt = system_prompt
+        self.tool_defs = (
+            TOOL_DEFS if enabled_tools is None
+            else [t for t in TOOL_DEFS if t["function"]["name"] in enabled_tools]
+        )
 
     def _create_with_retry(self, kwargs: dict, max_retries: int = 5):
         """Retry transient API failures (rate limits, connection errors,
@@ -160,6 +185,8 @@ class PatchLoopAgent:
                 time.sleep(min(2 ** attempt, 30))
 
     def _dispatch(self, name: str, tool_input: dict) -> str:
+        if self.enabled_tools is not None and name not in self.enabled_tools:
+            return f"Error: the '{name}' tool is not available in this configuration."
         if name == "read_file":
             return tools.read_file(self.executor, tool_input["path"], workdir=self.workdir)
         if name == "search_codebase":
@@ -168,12 +195,13 @@ class PatchLoopAgent:
             return tools.run_tests(self.executor, tool_input["test_command"], workdir=self.workdir)
         if name == "apply_patch":
             return tools.apply_patch(self.executor, tool_input["diff"], workdir=self.workdir)
-        raise ValueError(f"unknown tool {name}")
+        return f"Error: unknown tool '{name}'."
 
-    def run(self, problem_statement: str) -> AgentResult:
+    def run(self, problem_statement: str, extra_context: str = "") -> AgentResult:
+        user_content = f"{extra_context}\n\n{problem_statement}" if extra_context else problem_statement
         messages = [
-            {"role": "system", "content": SYSTEM_PROMPT},
-            {"role": "user", "content": problem_statement},
+            {"role": "system", "content": self.system_prompt},
+            {"role": "user", "content": user_content},
         ]
         trace: list[ToolCallTrace] = []
         usage: list[TurnUsage] = []
@@ -182,7 +210,7 @@ class PatchLoopAgent:
         for _ in range(self.max_turns):
             kwargs = dict(
                 model=self.model,
-                tools=TOOL_DEFS,
+                tools=self.tool_defs,
                 messages=messages,
                 max_completion_tokens=self.max_completion_tokens,
             )
@@ -208,7 +236,20 @@ class PatchLoopAgent:
 
             for tool_call in message.tool_calls:
                 name = tool_call.function.name
-                tool_input = json.loads(tool_call.function.arguments)
+                try:
+                    tool_input = json.loads(tool_call.function.arguments)
+                except json.JSONDecodeError as e:
+                    # Observed for real in Phase 5 (a huge pre-seeded
+                    # context led to a malformed tool call): feed the
+                    # error back so the model can retry with valid JSON,
+                    # instead of crashing the whole run.
+                    trace.append(ToolCallTrace(tool=name, input={}, result=f"Error: malformed JSON arguments: {e}"))
+                    messages.append({
+                        "role": "tool",
+                        "tool_call_id": tool_call.id,
+                        "content": f"Error: your arguments for '{name}' were not valid JSON ({e}). Retry with valid JSON.",
+                    })
+                    continue
                 result = self._dispatch(name, tool_input)
                 trace.append(ToolCallTrace(tool=name, input=tool_input, result=result))
                 if name == "apply_patch" and result.startswith("Patch applied successfully"):

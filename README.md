@@ -48,25 +48,41 @@ tool result pairing) all work correctly — mirrors the
 mocked-client-plus-real-tools pattern from my FinSight project's
 `test_agent.py`. Zero API calls, zero Docker calls, zero cost.
 
-**Phase 3 — one real task end-to-end: done, run 2026-08-18. Cost: $0.0266.**
-Model: `gpt-5.6-luna` (OpenAI's cost-optimized tier — switched from the
-originally-planned Anthropic model per direction to use the OpenAI key).
-`DockerExecutor` verified working against a real container first (all four
-tools, including the stdin-piped `apply_patch` path). Ran the full agent
-against `django__django-15061` end to end — real Docker container, real
-LLM calls, full trace logged. **It did not resolve the issue.** The
-agent's exploration and diagnosis were exactly correct (found `MultiWidget`
-in `django/forms/widgets.py`, correctly identified that removing its
-`id_for_label` override was the fix), but every `apply_patch` call failed:
+**Phase 3 — one real task end-to-end: done, run 2026-08-18. Cost: $0.0700
+across 2 live rounds.** Model: `gpt-5.6-luna` (OpenAI's cost-optimized
+tier — switched from the originally-planned Anthropic model per
+direction). `DockerExecutor` verified working against a real container
+first (all four tools, including the stdin-piped `apply_patch` path). Ran
+the full agent against `django__django-15061` end to end — real Docker
+container, real LLM calls, full trace logged. **It did not resolve the
+issue, in either round.**
+
+Round 1 ($0.0266): the agent's diagnosis was exactly right (found
+`MultiWidget` in `django/forms/widgets.py`, correctly identified that
+`id_for_label` was the problem), but every `apply_patch` call failed —
 the model kept emitting patches in OpenAI's own `apply_patch` pseudo-diff
-format (`*** Begin Patch` / `*** Update File`) instead of the real unified
-diff the tool's `git apply` backend requires, and never self-corrected
-across 5 attempts. Full trace, exact tool-call arguments, and a proposed
-fix (accept that format directly, since it's a real OpenAI convention, not
-malformed output) in
-[`eval/phase3/RESULTS.md`](eval/phase3/RESULTS.md). Reporting this
-honestly rather than picking an easier instance to get a win — a real
-failure here is a fine and expected outcome per the project's own rules.
+format (`*** Begin Patch` / `*** Update File`) instead of the real
+unified diff the tool's `git apply` backend required, and never
+self-corrected across 5 attempts. Fixed offline ($0 cost, 5 new tests,
+15/15 passing): `apply_patch` now accepts both formats.
+
+Round 2 ($0.0434), same instance, after the fix: the patch applied
+cleanly this time, at exactly the right location — but it's the **wrong
+fix**. The agent deleted `id_for_label()` entirely (literally following
+the issue reporter's own suggested wording), when the gold patch instead
+changes its body to `return ''`. Deleting it makes the widget inherit the
+base class's behavior (still emits a `for="id_..."` attribute, just
+without a suffix); the test requires no `for` attribute at all. All 3/3
+FAIL_TO_PASS tests still fail — confirmed via the same official swebench
+harness verified in Phase 1, not a self-check. The agent's own
+verification step tested the wrong test module and misread an unrelated
+import error as an environment problem, so it never actually re-ran the
+tests it was trying to fix. Full trace, both rounds' exact tool-call
+arguments, and the precise diff-vs-gold-patch comparison in
+[`eval/phase3/RESULTS.md`](eval/phase3/RESULTS.md). Reporting both rounds
+honestly rather than picking an easier instance or stopping at the first
+"looks better" result — a real failure here is a fine and expected
+outcome per the project's own rules.
 
 **Phase 4 — eval harness at scale: not started.**
 **Phase 5 — context-construction experiment: not started.**
@@ -110,14 +126,17 @@ Silicon, pre-pull with `docker pull --platform linux/amd64 <image>` (see
 
 ## Cost
 
-**Total so far: $0.0266** (Phase 1 and 2 used no LLM calls; Phase 3's
-single real run cost $0.0266 — 128,273 prompt + 755 completion tokens on
-`gpt-5.6-luna` at $0.20/1M input, $1.20/1M output, confirmed live from
-OpenAI's own docs, not estimated). Pulled directly from the API response's
-`usage` field each turn ([`agent/loop.py`](agent/loop.py)) — see
+**Total so far: $0.0700** (Phase 1 and 2 used no LLM calls; Phase 3's two
+live rounds on `django__django-15061` cost $0.0266 + $0.0434 — 342,567
+prompt + 1,207 completion tokens combined — on `gpt-5.6-luna` at
+$0.20/1M input, $1.20/1M output, confirmed live from OpenAI's own docs,
+not estimated). Pulled directly from the API response's `usage` field
+each turn ([`agent/loop.py`](agent/loop.py)) — see
 [`eval/phase3/trace_phase3_django_django_15061.json`](eval/phase3/trace_phase3_django_django_15061.json)
-for the raw per-turn numbers. Real cost tracking across many runs is
-Phase 6's job.
+for round 2's raw per-turn numbers (round 1's trace file was overwritten
+by round 2's re-run; its key numbers are preserved in
+[`eval/phase3/RESULTS.md`](eval/phase3/RESULTS.md)). Real cost tracking
+across many runs is Phase 6's job.
 
 ## Citation
 

@@ -85,3 +85,82 @@ index 0000000..1111111 100644
 def test_apply_patch_rejects_bad_diff(repo):
     result = tools.apply_patch(repo, "this is not a valid diff", workdir=".")
     assert "Patch failed to apply" in result
+
+
+def test_apply_patch_openai_format_update(repo):
+    diff = """*** Begin Patch
+*** Update File: calc.py
+@@
+-def add(a, b):
+-    \"\"\"Return the sum of a and b.\"\"\"
+-    return a - b  # bug: should be a + b
++def add(a, b):
++    \"\"\"Return the sum of a and b.\"\"\"
++    return a + b
+*** End Patch"""
+    result = tools.apply_patch(repo, diff, workdir=".")
+    assert "Patch applied successfully" in result
+
+    content = tools.read_file(repo, "calc.py", workdir=".")
+    assert "return a + b" in content
+
+    test_result = tools.run_tests(repo, "python -m pytest test_calc.py -q", workdir=".")
+    assert "[exit code 0]" in test_result
+
+
+def test_apply_patch_openai_format_pure_deletion(repo):
+    # Exact shape the model produced in the real Phase 3 run against
+    # django__django-15061 (eval/phase3/RESULTS.md): a hunk with only "-"
+    # lines plus one trailing context line, no "+" lines at all.
+    diff = """*** Begin Patch
+*** Update File: calc.py
+@@
+-def add(a, b):
+-    \"\"\"Return the sum of a and b.\"\"\"
+-    return a - b  # bug: should be a + b
+-
+-
+ def multiply(a, b):
+*** End Patch"""
+    result = tools.apply_patch(repo, diff, workdir=".")
+    assert "Patch applied successfully" in result
+
+    content = tools.read_file(repo, "calc.py", workdir=".")
+    assert "def add" not in content
+    assert "def multiply(a, b):" in content
+
+
+def test_apply_patch_openai_format_add_file(repo):
+    diff = """*** Begin Patch
+*** Add File: newmod.py
++def greet():
++    return "hi"
+*** End Patch"""
+    result = tools.apply_patch(repo, diff, workdir=".")
+    assert "Patch applied successfully" in result
+
+    content = tools.read_file(repo, "newmod.py", workdir=".")
+    assert 'return "hi"' in content
+
+
+def test_apply_patch_openai_format_delete_file(repo):
+    diff = """*** Begin Patch
+*** Delete File: test_calc.py
+*** End Patch"""
+    result = tools.apply_patch(repo, diff, workdir=".")
+    assert "Patch applied successfully" in result
+
+    content = tools.read_file(repo, "test_calc.py", workdir=".")
+    assert "Error reading" in content
+
+
+def test_apply_patch_openai_format_context_not_found(repo):
+    diff = """*** Begin Patch
+*** Update File: calc.py
+@@
+-this text does not appear in the file
++replacement
+*** End Patch"""
+    result = tools.apply_patch(repo, diff, workdir=".")
+    assert "Patch failed to apply" in result
+    assert "context block not found" in result

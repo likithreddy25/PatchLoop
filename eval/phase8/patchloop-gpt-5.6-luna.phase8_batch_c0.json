@@ -1,0 +1,70 @@
+{
+    "total_instances": 10,
+    "submitted_instances": 10,
+    "completed_instances": 10,
+    "resolved_instances": 3,
+    "unresolved_instances": 7,
+    "infra_failure_instances": 0,
+    "ambiguous_failure_instances": 0,
+    "empty_patch_instances": 0,
+    "error_instances": 0,
+    "completed_ids": [
+        "astropy__astropy-7746",
+        "django__django-10914",
+        "django__django-11019",
+        "django__django-11179",
+        "django__django-11564",
+        "django__django-11742",
+        "django__django-11964",
+        "django__django-11999",
+        "django__django-12284",
+        "django__django-12308"
+    ],
+    "incomplete_ids": [],
+    "empty_patch_ids": [],
+    "submitted_ids": [
+        "astropy__astropy-7746",
+        "django__django-10914",
+        "django__django-11019",
+        "django__django-11179",
+        "django__django-11564",
+        "django__django-11742",
+        "django__django-11964",
+        "django__django-11999",
+        "django__django-12284",
+        "django__django-12308"
+    ],
+    "resolved_ids": [
+        "django__django-10914",
+        "django__django-11179",
+        "django__django-11999"
+    ],
+    "unresolved_ids": [
+        "astropy__astropy-7746",
+        "django__django-11019",
+        "django__django-11564",
+        "django__django-11742",
+        "django__django-11964",
+        "django__django-12284",
+        "django__django-12308"
+    ],
+    "infra_failure_ids": [],
+    "ambiguous_failure_ids": [],
+    "failure_reasons": {},
+    "error_ids": [],
+    "schema_version": 2,
+    "unstopped_instances": 0,
+    "unstopped_containers": [],
+    "unremoved_images": [
+        "swebench/sweb.eval.x86_64.astropy_1776_astropy-7746:latest",
+        "swebench/sweb.eval.x86_64.django_1776_django-10914:latest",
+        "swebench/sweb.eval.x86_64.django_1776_django-11019:latest",
+        "swebench/sweb.eval.x86_64.django_1776_django-11179:latest",
+        "swebench/sweb.eval.x86_64.django_1776_django-11564:latest",
+        "swebench/sweb.eval.x86_64.django_1776_django-11742:latest",
+        "swebench/sweb.eval.x86_64.django_1776_django-11964:latest",
+        "swebench/sweb.eval.x86_64.django_1776_django-11999:latest",
+        "swebench/sweb.eval.x86_64.django_1776_django-12284:latest",
+        "swebench/sweb.eval.x86_64.django_1776_django-12308:latest"
+    ]
+}

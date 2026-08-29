@@ -1,0 +1,68 @@
+{
+    "total_instances": 10,
+    "submitted_instances": 10,
+    "completed_instances": 7,
+    "resolved_instances": 2,
+    "unresolved_instances": 5,
+    "infra_failure_instances": 0,
+    "ambiguous_failure_instances": 0,
+    "empty_patch_instances": 3,
+    "error_instances": 0,
+    "completed_ids": [
+        "django__django-15790",
+        "matplotlib__matplotlib-23987",
+        "matplotlib__matplotlib-25079",
+        "matplotlib__matplotlib-26020",
+        "pylint-dev__pylint-5859",
+        "pylint-dev__pylint-6506",
+        "pylint-dev__pylint-7114"
+    ],
+    "incomplete_ids": [],
+    "empty_patch_ids": [
+        "django__django-15781",
+        "matplotlib__matplotlib-23563",
+        "pytest-dev__pytest-5692"
+    ],
+    "submitted_ids": [
+        "django__django-15781",
+        "django__django-15790",
+        "matplotlib__matplotlib-23563",
+        "matplotlib__matplotlib-23987",
+        "matplotlib__matplotlib-25079",
+        "matplotlib__matplotlib-26020",
+        "pylint-dev__pylint-5859",
+        "pylint-dev__pylint-6506",
+        "pylint-dev__pylint-7114",
+        "pytest-dev__pytest-5692"
+    ],
+    "resolved_ids": [
+        "matplotlib__matplotlib-26020",
+        "pylint-dev__pylint-5859"
+    ],
+    "unresolved_ids": [
+        "django__django-15790",
+        "matplotlib__matplotlib-23987",
+        "matplotlib__matplotlib-25079",
+        "pylint-dev__pylint-6506",
+        "pylint-dev__pylint-7114"
+    ],
+    "infra_failure_ids": [],
+    "ambiguous_failure_ids": [],
+    "failure_reasons": {},
+    "error_ids": [],
+    "schema_version": 2,
+    "unstopped_instances": 0,
+    "unstopped_containers": [],
+    "unremoved_images": [
+        "swebench/sweb.eval.x86_64.django_1776_django-15781:latest",
+        "swebench/sweb.eval.x86_64.django_1776_django-15790:latest",
+        "swebench/sweb.eval.x86_64.matplotlib_1776_matplotlib-23563:latest",
+        "swebench/sweb.eval.x86_64.matplotlib_1776_matplotlib-23987:latest",
+        "swebench/sweb.eval.x86_64.matplotlib_1776_matplotlib-25079:latest",
+        "swebench/sweb.eval.x86_64.matplotlib_1776_matplotlib-26020:latest",
+        "swebench/sweb.eval.x86_64.pylint-dev_1776_pylint-5859:latest",
+        "swebench/sweb.eval.x86_64.pylint-dev_1776_pylint-6506:latest",
+        "swebench/sweb.eval.x86_64.pylint-dev_1776_pylint-7114:latest",
+        "swebench/sweb.eval.x86_64.pytest-dev_1776_pytest-5692:latest"
+    ]
+}

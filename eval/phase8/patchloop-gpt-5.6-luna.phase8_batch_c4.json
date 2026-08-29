@@ -1,0 +1,70 @@
+{
+    "total_instances": 10,
+    "submitted_instances": 10,
+    "completed_instances": 9,
+    "resolved_instances": 6,
+    "unresolved_instances": 3,
+    "infra_failure_instances": 0,
+    "ambiguous_failure_instances": 0,
+    "empty_patch_instances": 1,
+    "error_instances": 0,
+    "completed_ids": [
+        "sympy__sympy-12481",
+        "sympy__sympy-14396",
+        "sympy__sympy-14774",
+        "sympy__sympy-17022",
+        "sympy__sympy-20049",
+        "sympy__sympy-21171",
+        "sympy__sympy-21379",
+        "sympy__sympy-22714",
+        "sympy__sympy-24213"
+    ],
+    "incomplete_ids": [],
+    "empty_patch_ids": [
+        "sympy__sympy-14308"
+    ],
+    "submitted_ids": [
+        "sympy__sympy-12481",
+        "sympy__sympy-14308",
+        "sympy__sympy-14396",
+        "sympy__sympy-14774",
+        "sympy__sympy-17022",
+        "sympy__sympy-20049",
+        "sympy__sympy-21171",
+        "sympy__sympy-21379",
+        "sympy__sympy-22714",
+        "sympy__sympy-24213"
+    ],
+    "resolved_ids": [
+        "sympy__sympy-12481",
+        "sympy__sympy-14396",
+        "sympy__sympy-14774",
+        "sympy__sympy-17022",
+        "sympy__sympy-22714",
+        "sympy__sympy-24213"
+    ],
+    "unresolved_ids": [
+        "sympy__sympy-20049",
+        "sympy__sympy-21171",
+        "sympy__sympy-21379"
+    ],
+    "infra_failure_ids": [],
+    "ambiguous_failure_ids": [],
+    "failure_reasons": {},
+    "error_ids": [],
+    "schema_version": 2,
+    "unstopped_instances": 0,
+    "unstopped_containers": [],
+    "unremoved_images": [
+        "swebench/sweb.eval.x86_64.sympy_1776_sympy-12481:latest",
+        "swebench/sweb.eval.x86_64.sympy_1776_sympy-14308:latest",
+        "swebench/sweb.eval.x86_64.sympy_1776_sympy-14396:latest",
+        "swebench/sweb.eval.x86_64.sympy_1776_sympy-14774:latest",
+        "swebench/sweb.eval.x86_64.sympy_1776_sympy-17022:latest",
+        "swebench/sweb.eval.x86_64.sympy_1776_sympy-20049:latest",
+        "swebench/sweb.eval.x86_64.sympy_1776_sympy-21171:latest",
+        "swebench/sweb.eval.x86_64.sympy_1776_sympy-21379:latest",
+        "swebench/sweb.eval.x86_64.sympy_1776_sympy-22714:latest",
+        "swebench/sweb.eval.x86_64.sympy_1776_sympy-24213:latest"
+    ]
+}

@@ -155,6 +155,31 @@ which reliability fixes came from real observed failures rather than
 speculative hardening, with pointers to the exact phase that found each
 one).
 
+**Phase 8 — scaled evaluation: done, run 2026-08-29. Solve rate: 17/50
+(34.0%, Wilson 95% CI 22.4–47.8%). Cost: $2.2253.**
+50 instances drawn uniformly at random (seed `20260829`) from the full
+300-instance SWE-bench Lite test split — **no filtering on patch size or
+difficulty**, unlike Phase 4's five hand-picked small-patch instances,
+whose 60% is not an estimate of anything. Scored with the same official
+swebench harness verified in Phase 1; no instance was lost to Docker or
+API failure. Failure taxonomy across the 33 unresolved: 17
+incomplete/incorrect fix, 6 out of turns, 5 patch failed to apply, 4
+wrong file, 1 no patch attempted. **The headline finding is a tool bug,
+not a model limit**: `apply_patch` was called 156 times and failed 79
+times, and the split is stark — single-hunk patches apply 97% of the
+time, multi-hunk patches 2.5%, because `_parse_openai_patch` concatenates
+all of a file's hunks into one contiguous block to match. Phase 4 saw
+this once and called it a limitation; at 50 instances it's the biggest
+mechanical defect in the agent, and fixing it is the clearest next
+experiment. Categorizing also surfaced a bug inherited from Phase 4's
+runner — the out-of-turns check compared *tool calls* against a
+*model-turn* budget, over-reporting that category 11 vs 6. Full
+per-instance table, spot-checked traces (including one instance that
+net-changed nothing yet reported "Test passed"), and reproduction command
+in [`eval/phase8/RESULTS.md`](eval/phase8/RESULTS.md). **34% is a
+50-instance, single-run, single-model number with a ±12-point interval —
+not a leaderboard claim.**
+
 ## Context-strategy comparison (Phase 5)
 
 Same 5 instances, same model (`gpt-5.6-luna`), same agent implementation
@@ -205,6 +230,22 @@ Requires Docker. Official SWE-bench images are x86_64-only; on Apple
 Silicon, pre-pull with `docker pull --platform linux/amd64 <image>` (see
 `eval/sanity_check/RESULTS.md` for why).
 
+Offline tests: `pytest tests/`. They exercise the real tools against a
+local git fixture through `LocalExecutor`, which shells out to whichever
+`python` is on `PATH` — run them with the venv activated, or the
+`run_tests` fixtures fail with `No module named pytest`.
+
+Reproducing the Phase 8 batch (50 instances, ~$2.2 of live API calls,
+~1h, ~35GB of disk churn for eval images):
+
+```bash
+python eval/phase8/run_batch.py --n 50 --seed 20260829
+```
+
+It is resumable — re-running skips instances already run and scored — and
+`--relabel` recomputes the failure taxonomy from saved results with no
+API or Docker calls.
+
 ## Non-negotiables
 
 - No fabricated solve rates, failure categories, or cost numbers. If a
@@ -218,10 +259,11 @@ Silicon, pre-pull with `docker pull --platform linux/amd64 <image>` (see
 
 ## Cost
 
-**Total so far: $0.3028** — Phase 1 and 2 used no LLM calls; Phase 3's
+**Total so far: $2.5281** — Phase 1 and 2 used no LLM calls; Phase 3's
 two live rounds cost $0.0700; Phase 4's 5-instance batch cost $0.1807;
 Phase 5's two new context-strategy runs (5 instances each) cost
-$0.0237 + $0.0284 = $0.0521. All on `gpt-5.6-luna` at $0.20/1M input,
+$0.0237 + $0.0284 = $0.0521; Phase 8's 50-instance batch cost $2.2253.
+All on `gpt-5.6-luna` at $0.20/1M input,
 $1.20/1M output, confirmed live from OpenAI's own docs, not estimated,
 pulled directly from the API response's `usage` field each turn
 ([`agent/loop.py`](agent/loop.py)). Raw per-turn numbers:
@@ -229,7 +271,8 @@ pulled directly from the API response's `usage` field each turn
 (round 2 only — round 1's trace file was overwritten by the re-run; its
 key numbers are preserved in
 [`eval/phase3/RESULTS.md`](eval/phase3/RESULTS.md)),
-[`eval/phase4/batch_results.json`](eval/phase4/batch_results.json), and
+[`eval/phase4/batch_results.json`](eval/phase4/batch_results.json),
+[`eval/phase8/batch_results.json`](eval/phase8/batch_results.json), and
 [`experiments/experiment_results.json`](experiments/experiment_results.json).
 Real cost tracking infrastructure across many runs is Phase 6's job — so
 far this has been computed ad hoc per script, not from a shared module.
@@ -237,7 +280,7 @@ far this has been computed ad hoc per script, not from a shared module.
 ## Resume bullet
 
 Written only from what's actually verified above — same standard as my
-PortPulse project's README. Scope is deliberately named inline (5
+PortPulse project's README. Scope is deliberately named inline (50
 instances, not the full benchmark) rather than left implicit.
 
 - Built and evaluated an autonomous coding agent (codebase search, file
@@ -246,10 +289,16 @@ instances, not the full benchmark) rather than left implicit.
   execution and the official SWE-bench evaluation harness for scoring —
   first verifying the harness itself against 3 real instances before
   writing any agent code.
-- Ran live evaluations achieving a 60% resolve rate on a 5-instance batch
-  across 5 different open-source repos (Django, SymPy, pytest, seaborn,
-  pylint) — explicitly scoped as a small, disclosed-sample run, not a
-  benchmark-wide or leaderboard claim.
+- Ran a 50-instance evaluation on a seeded random sample of SWE-bench
+  Lite (8 open-source repos incl. Django, SymPy, matplotlib, Sphinx),
+  resolving 34% at $0.13 per resolved instance, and reported it with a
+  confidence interval and a per-category failure taxonomy rather than a
+  bare headline number — deliberately replacing an earlier 60% measured
+  on five hand-picked easy instances.
+- Turned that taxonomy into a root cause: 51% of the agent's patch
+  applications failed, and isolating them by patch shape (97% success on
+  single-hunk vs 2.5% on multi-hunk) pinned the loss on the patch
+  parser's contiguous-block matching, not on model reasoning.
 - Designed and ran a controlled experiment isolating context-construction
   strategy as a single independent variable (full-file dump vs.
   grep-targeted snippets vs. iterative tool-based exploration, same model
@@ -263,7 +312,7 @@ instances, not the full benchmark) rather than left implicit.
   context/tool-output growth that triggered live API rate-limit failures
   — each caught, fixed with an offline regression test, and re-verified
   before re-running, rather than papered over in the results.
-- Built a fully offline-testable agent harness (27 tests, a mocked LLM
+- Built a fully offline-testable agent harness (35 tests, a mocked LLM
   client driving real tool execution against local git fixtures) enabling
   zero-cost iteration ahead of any live API spend, with real per-run cost
   tracked directly from API usage fields throughout, not estimated.

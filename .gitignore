@@ -8,3 +8,4 @@ eval/sanity_check/*.jsonl
 .DS_Store
 *.log
 .pytest_cache/
+eval/phase8/results_partial.json

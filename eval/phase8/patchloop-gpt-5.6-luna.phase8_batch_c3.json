@@ -1,0 +1,73 @@
+{
+    "total_instances": 10,
+    "submitted_instances": 10,
+    "completed_instances": 8,
+    "resolved_instances": 1,
+    "unresolved_instances": 7,
+    "infra_failure_instances": 0,
+    "ambiguous_failure_instances": 1,
+    "empty_patch_instances": 2,
+    "error_instances": 0,
+    "completed_ids": [
+        "pytest-dev__pytest-8906",
+        "scikit-learn__scikit-learn-11040",
+        "scikit-learn__scikit-learn-14894",
+        "sphinx-doc__sphinx-7686",
+        "sphinx-doc__sphinx-7738",
+        "sphinx-doc__sphinx-8506",
+        "sympy__sympy-11897",
+        "sympy__sympy-12419"
+    ],
+    "incomplete_ids": [],
+    "empty_patch_ids": [
+        "sphinx-doc__sphinx-8435",
+        "sympy__sympy-11870"
+    ],
+    "submitted_ids": [
+        "pytest-dev__pytest-8906",
+        "scikit-learn__scikit-learn-11040",
+        "scikit-learn__scikit-learn-14894",
+        "sphinx-doc__sphinx-7686",
+        "sphinx-doc__sphinx-7738",
+        "sphinx-doc__sphinx-8435",
+        "sphinx-doc__sphinx-8506",
+        "sympy__sympy-11870",
+        "sympy__sympy-11897",
+        "sympy__sympy-12419"
+    ],
+    "resolved_ids": [
+        "scikit-learn__scikit-learn-14894"
+    ],
+    "unresolved_ids": [
+        "pytest-dev__pytest-8906",
+        "scikit-learn__scikit-learn-11040",
+        "sphinx-doc__sphinx-7686",
+        "sphinx-doc__sphinx-7738",
+        "sphinx-doc__sphinx-8506",
+        "sympy__sympy-11897",
+        "sympy__sympy-12419"
+    ],
+    "infra_failure_ids": [],
+    "ambiguous_failure_ids": [
+        "pytest-dev__pytest-8906"
+    ],
+    "failure_reasons": {
+        "pytest-dev__pytest-8906": "no_tests_collected"
+    },
+    "error_ids": [],
+    "schema_version": 2,
+    "unstopped_instances": 0,
+    "unstopped_containers": [],
+    "unremoved_images": [
+        "swebench/sweb.eval.x86_64.pytest-dev_1776_pytest-8906:latest",
+        "swebench/sweb.eval.x86_64.scikit-learn_1776_scikit-learn-11040:latest",
+        "swebench/sweb.eval.x86_64.scikit-learn_1776_scikit-learn-14894:latest",
+        "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-7686:latest",
+        "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-7738:latest",
+        "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-8435:latest",
+        "swebench/sweb.eval.x86_64.sphinx-doc_1776_sphinx-8506:latest",
+        "swebench/sweb.eval.x86_64.sympy_1776_sympy-11870:latest",
+        "swebench/sweb.eval.x86_64.sympy_1776_sympy-11897:latest",
+        "swebench/sweb.eval.x86_64.sympy_1776_sympy-12419:latest"
+    ]
+}
